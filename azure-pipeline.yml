@@ -1,0 +1,71 @@
+trigger:
+- none
+
+pool:
+  vmImage: ubuntu-latest
+
+variables:
+  azureServiceConnection: 'dev'
+  webAppName: 'app-nodejs-api'
+
+stages:
+
+# =========================
+# BUILD STAGE
+# =========================
+- stage: Build
+  displayName: Build Stage
+
+  jobs:
+  - job: BuildJob
+    displayName: Build Node.js App
+
+    steps:
+
+    - task: NodeTool@0
+      inputs:
+        versionSpec: '22.x'
+      displayName: Install Node.js
+
+    - script: |
+        npm install
+      displayName: Install Dependencies
+
+    - task: ArchiveFiles@2
+      inputs:
+        rootFolderOrFile: '$(System.DefaultWorkingDirectory)'
+        includeRootFolder: false
+        archiveType: zip
+        archiveFile: '$(Build.ArtifactStagingDirectory)/app.zip'
+        replaceExistingArchive: true
+      displayName: Archive Application
+
+    - task: PublishBuildArtifacts@1
+      inputs:
+        PathtoPublish: '$(Build.ArtifactStagingDirectory)/app.zip'
+        ArtifactName: drop
+      displayName: Publish Build Artifact
+
+# =========================
+# DEPLOY STAGE
+# =========================
+- stage: Deploy
+  displayName: Deploy Stage
+  dependsOn: Build
+
+  jobs:
+  - job: DeployJob
+    displayName: Deploy to Azure App Service
+
+    steps:
+
+    - download: current
+      artifact: drop
+
+    - task: AzureWebApp@1
+      inputs:
+        azureSubscription: '$(azureServiceConnection)'
+        appType: 'webAppLinux'
+        appName: '$(webAppName)'
+        package: '$(Pipeline.Workspace)/drop/app.zip'
+      displayName: Deploy to Azure
